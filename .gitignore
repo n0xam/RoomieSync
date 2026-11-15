@@ -31,3 +31,26 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Local environment and credentials ###
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+
+### Logs and local database backups ###
+*.log
+*.log.*
+*.dump
+*.backup
+/backups/
+
+### Operating system files ###
+.DS_Store
+Thumbs.db
+Desktop.ini

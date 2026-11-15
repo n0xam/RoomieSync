@@ -6,8 +6,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @SpringBootApplication
 public class RoomieSyncApplication {
 
-    public static void main(String[] args) {
-        SpringApplication.run(RoomieSyncApplication.class, args);
-    }
-
+  public static void main(String[] args) {
+    SpringApplication.run(RoomieSyncApplication.class, args);
+  }
 }

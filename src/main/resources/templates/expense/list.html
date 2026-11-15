@@ -1,0 +1,20 @@
+<!doctype html><html lang="lt" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{fragments/layout :: head}"><title>RoomieSync</title></head><body><nav th:replace="~{fragments/layout :: siteHeader}"></nav><main class="container py-4"><nav th:replace="~{fragments/layout :: tabs('expenses')}"></nav><h1>Išlaidos ir atsiskaitymai</h1><p>Išlaidos dalijamos lygiomis dalimis pažymėtiems dalyviams. Valiuta – EUR.</p>
+<section><h2>Įvesti išlaidą</h2><form th:action="@{/groups/{g}/expenses(g=${group.id})}" method="post">
+<input type="hidden" name="requestKey" th:value="${requestKey}">
+<label>Aprašymas<input name="description" maxlength="200" required></label><label>Suma (€)<input name="amount" type="number" min="0.01" step="0.01" required></label>
+<label>Data<input name="date" type="date" th:value="${today}" th:max="${today}" required></label>
+<label>Sumokėjo<select name="payer" required><option th:each="m:${members}" th:value="${m.id}" th:text="${m.name}"></option></select></label>
+<fieldset><legend>Dalyviai</legend><label th:each="m:${members}" class="check"><input type="checkbox" name="participants" th:value="${m.id}"><span th:text="${m.name}"></span></label></fieldset><button>Išsaugoti išlaidą</button></form></section>
+<section><h2>Narių balansai</h2><p>„+“ – turi gauti; „−“ – turi sumokėti.</p><div th:each="b:${balances}" class="entry"><span th:text="${@view.name(members,b.key)}"></span>: <strong th:text="${@view.money(b.value)}"></strong></div></section>
+<section><h2>Mokėjimų planas</h2><p th:if="${#lists.isEmpty(payments)}">Skolų nėra.</p><div th:each="p:${payments}" class="entry"><strong th:text="${@view.name(members,p.from)+' → '+@view.name(members,p.to)}"></strong> · <span th:text="${@view.money(p.cents)}"></span>
+<form th:action="@{/groups/{g}/expenses/pay(g=${group.id})}" method="post"><input type="hidden" name="from" th:value="${p.from}"><input type="hidden" name="to" th:value="${p.to}"><input type="hidden" name="cents" th:value="${p.cents}"><input type="hidden" name="requestKey" th:value="${p.requestKey}"><button>Pažymėti pervestą</button></form></div></section>
+
+<section><h2>Išlaidų istorija</h2><p th:if="${#lists.isEmpty(expenses)}">Išlaidų dar nėra.</p>
+<div th:each="e:${expenses}" class="chore-catalog-row financial-history-row">
+<div><span th:text="${e.date}"></span> · <strong th:text="${e.description}"></strong> · <span th:text="${@view.money(e.cents)}"></span> · sumokėjo <span th:text="${@view.name(members,e.payerId)}"></span></div>
+<div class="row-actions"><a th:href="@{/groups/{g}/expenses/{id}/edit(g=${group.id},id=${e.id})}">Redaguoti</a><form method="post" th:action="@{/groups/{g}/expenses/{id}/delete(g=${group.id},id=${e.id})}" onsubmit="return confirm('Ištrinti šią išlaidą? Balansai bus perskaičiuoti, atlikti pervedimai liks istorijoje.')"><button class="secondary">Ištrinti</button></form></div></div></section>
+<section><h2>Atlikti pervedimai</h2><p th:if="${#lists.isEmpty(transfers)}">Pervedimų dar nėra.</p>
+<div th:each="t:${transfers}" class="chore-catalog-row financial-history-row">
+<div><span th:text="${t.date}"></span> · <span th:text="${@view.name(members,t.fromId)+' → '+@view.name(members,t.toId)}"></span> · <span th:text="${@view.money(t.cents)}"></span></div>
+<div class="row-actions"><a th:href="@{/groups/{g}/expenses/transfers/{id}/edit(g=${group.id},id=${t.id})}">Redaguoti</a><form method="post" th:action="@{/groups/{g}/expenses/transfers/{id}/delete(g=${group.id},id=${t.id})}" onsubmit="return confirm('Ištrinti šio pervedimo įrašą ir perskaičiuoti skolas? Tai neatšaukia bankinio mokėjimo.')"><button class="secondary">Ištrinti</button></form></div></div></section>
+</main><script src="/js/forms.js" defer></script></body></html>
