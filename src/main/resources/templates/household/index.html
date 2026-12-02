@@ -1,3 +1,15 @@
 <!doctype html><html lang="lt" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{fragments/layout :: head}"><title>RoomieSync</title></head><body><nav th:replace="~{fragments/layout :: siteHeader}"></nav><main class="container py-4"><h1>Būsto grupės</h1><p class="muted">Mažiau buities ginčų. Aiškūs darbai ir atsiskaitymai.</p>
-<section><h2>Sukurti grupę</h2><form class="aligned-form" action="/groups" method="post"><label>Pavadinimas<input name="name" required maxlength="200"></label><button>Sukurti</button></form></section>
-<section><h2>Jūsų grupės</h2><p th:if="${#lists.isEmpty(groups)}">Grupių dar nėra. Sukurkite pirmąją.</p><ul><li th:each="g:${groups}"><a th:href="@{/groups/{g}(g=${g.id})}" th:text="${g.name}"></a></li></ul></section></main><script src="/js/forms.js" defer></script></body></html>
+<section><h2>Sukurti grupę</h2><form class="aligned-form" th:action="@{/groups}" method="post"><label>Pavadinimas<input name="name" required maxlength="200"></label><button>Sukurti</button></form></section>
+<section><h2>Jūsų grupės</h2><p th:if="${#lists.isEmpty(groups)}">Grupių dar nėra. Sukurkite pirmąją.</p><ul><li th:each="g:${groups}"><a th:href="@{/groups/{g}(g=${g.id})}" th:text="${g.name}"></a></li></ul></section>
+<section><h2>Kvietimai prisijungti</h2><p th:if="${#lists.isEmpty(invitations)}">Laukiančių kvietimų nėra.</p>
+<div class="member-archive-row" th:each="invitation:${invitations}">
+  <p th:text="${invitation.invitedBy + ' pakvietė į grupę „' + invitation.householdName + '“'}"></p>
+  <form class="aligned-form d-inline" th:action="@{/invitations/accept}" method="post">
+    <input type="hidden" name="invitationId" th:value="${invitation.id}">
+    <button>Priimti</button>
+  </form>
+  <form class="aligned-form d-inline" th:action="@{/invitations/reject}" method="post">
+    <input type="hidden" name="invitationId" th:value="${invitation.id}">
+    <button class="secondary">Atšaukti</button>
+  </form>
+</div></section></main><script src="/js/forms.js" defer></script></body></html>

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="lt" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head}"><title>Registracija · RoomieSync</title></head>
+<body>
+<nav th:replace="~{fragments/layout :: siteHeader}"></nav>
+<main class="container py-4">
+  <h1>Sukurti paskyrą</h1>
+  <form class="aligned-form" th:action="@{/register}" method="post">
+    <label>Vardas<input name="displayName" autocomplete="name" maxlength="200" required></label>
+    <label>El. paštas<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+    <label>Slaptažodis (bent 12 simbolių)<input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
+    <button>Registruotis</button>
+  </form>
+  <p><a href="/login">Jau turite paskyrą? Prisijunkite</a></p>
+</main>
+</body>
+</html>

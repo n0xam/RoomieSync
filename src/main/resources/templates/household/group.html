@@ -1,3 +1,99 @@
-<!doctype html><html lang="lt" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{fragments/layout :: head}"><title>RoomieSync</title></head><body><nav th:replace="~{fragments/layout :: siteHeader}"></nav><main class="container py-4"><nav th:replace="~{fragments/layout :: tabs('members')}"></nav><h1 th:text="${group.name}"></h1><p>Pridėkite kambariokus, tada suplanuokite darbus ir bendras išlaidas.</p>
-<section><h2>Pridėti narį</h2><form class="aligned-form" th:action="@{/groups/{g}/members(g=${group.id})}" method="post"><label>Vardas<input name="name" required maxlength="200"></label><button>Pridėti</button></form></section>
-<section><h2>Nariai</h2><p th:if="${#lists.isEmpty(members)}">Narių dar nėra.</p><form class="aligned-form member-edit-row" th:each="m:${members}" th:action="@{/groups/{g}/members/{id}(g=${group.id},id=${m.id})}" method="post"><label>Vardas<input name="name" th:value="${m.name}" required maxlength="200"></label><button>Pervadinti</button></form></section><section><h2>Grupės nustatymai</h2><p th:text="${'Grupės ID: ' + group.id}"></p><form class="aligned-form" th:action="@{/groups/{g}/rename(g=${group.id})}" method="post"><label>Pavadinimas<input name="name" th:value="${group.name}" maxlength="200" required></label><button>Išsaugoti</button></form><form class="aligned-form" th:action="@{/groups/{g}/delete(g=${group.id})}" method="post" onsubmit="return confirm('Ištrinti grupę ir visus jos narius, darbus bei finansinę istoriją?')"><button>Ištrinti grupę su visais duomenimis</button></form></section><section><h2>Narių archyvas</h2><div class="member-archive-row" th:each="m:${members}"><span th:text="${m.name + (m.archived ? ' (archyvuotas)' : '')}"></span><form class="aligned-form" th:action="@{/groups/{g}/members/{id}/archive(g=${group.id},id=${m.id})}" method="post"><input type="hidden" name="archived" th:value="${!m.archived}"><button th:text="${m.archived ? 'Atkurti narį' : 'Pašalinti narį (archyvuoti)'}"></button></form></div></section></main><script src="/js/forms.js" defer></script></body></html>
+<!doctype html>
+<html lang="lt" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head}"><title>RoomieSync</title></head>
+<body>
+<nav th:replace="~{fragments/layout :: siteHeader}"></nav>
+<main class="container py-4">
+  <nav th:replace="~{fragments/layout :: tabs('members')}"></nav>
+  <h1 th:text="${group.name}"></h1>
+  <p>Pridėkite kambariokus, tada suplanuokite darbus ir bendras išlaidas.</p>
+
+  <section th:if="${admin}">
+    <h2>Pridėti narį</h2>
+    <form class="aligned-form" th:action="@{/groups/{g}/members(g=${group.id})}" method="post">
+      <label>Vardas<input name="name" required maxlength="200"></label>
+      <button>Pridėti</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Nariai</h2>
+    <p th:if="${#lists.isEmpty(members)}">Narių dar nėra.</p>
+    <div class="member-archive-row" th:each="m:${members}">
+      <form class="aligned-form member-edit-row" th:if="${admin}"
+            th:action="@{/groups/{g}/members/{id}(g=${group.id},id=${m.id})}" method="post">
+        <label>Vardas<input name="name" th:value="${m.name}" required maxlength="200"></label>
+        <button>Pervadinti</button>
+      </form>
+      <span th:unless="${admin}" th:text="${@view.name(members,m.id,nicknames)}"></span>
+      <p th:if="${admin}" class="form-help" th:text="${'Jums rodomas vardas: ' + @view.name(members,m.id,nicknames)}"></p>
+      <form class="aligned-form" th:action="@{/groups/{g}/members/{id}/nickname(g=${group.id},id=${m.id})}" method="post">
+        <label>Pakeisti vardą (matoma tik jums)<input name="nickname" maxlength="80" th:value="${nicknames.get(m.id)}"></label>
+        <button>Išsaugoti slapyvardį</button>
+      </form>
+      <form th:if="${admin}" class="aligned-form"
+            th:action="@{/groups/{g}/members/{id}/archive(g=${group.id},id=${m.id})}" method="post">
+        <input type="hidden" name="archived" th:value="${!m.archived}">
+        <button th:text="${m.archived ? 'Atkurti narį' : 'Pašalinti narį (archyvuoti)'}"></button>
+      </form>
+    </div>
+  </section>
+
+  <section th:if="${admin}">
+    <h2>Paskyros ir rolės</h2>
+    <p th:if="${#lists.isEmpty(memberships)}">Paskyrų dar nėra susieta.</p>
+    <div class="member-archive-row" th:each="membership:${memberships}">
+      <span th:text="${membership.email + ' — ' + membership.role}"></span>
+      <form class="aligned-form" th:action="@{/groups/{g}/members/{id}/role(g=${group.id},id=${membership.memberId})}" method="post">
+        <select name="role" aria-label="Rolė">
+          <option value="ADMIN" th:selected="${membership.role.name() == 'ADMIN'}">Administratorius</option>
+          <option value="MEMBER" th:selected="${membership.role.name() == 'MEMBER'}">Narys</option>
+        </select>
+        <button>Keisti rolę</button>
+      </form>
+      <form class="aligned-form"
+            th:action="@{/groups/{g}/members/{id}/access(g=${group.id},id=${membership.memberId})}"
+            method="post" onsubmit="return confirm('Atšaukti šios paskyros prieigą prie namų ūkio?')">
+        <button>Atšaukti prieigą</button>
+      </form>
+    </div>
+  </section>
+
+  <section th:if="${admin}">
+    <h2>Kviesti į namų ūkį</h2>
+    <p>Kvietimas bus rodomas gavėjui prisijungus prie paskyros. Jis galioja 7 dienas.</p>
+    <form class="aligned-form" th:action="@{/groups/{g}/invitations(g=${group.id})}" method="post">
+      <label>Narys
+        <select name="member" required>
+          <option th:each="m:${availableMembers}" th:if="${!m.archived}"
+                  th:value="${m.id}" th:text="${@view.name(availableMembers,m.id,nicknames)}"></option>
+        </select>
+      </label>
+      <label>El. paštas<input type="email" name="email" maxlength="254" required></label>
+      <button>Sukurti kvietimą</button>
+    </form>
+    <p th:if="${invitationSent}" role="status">Kvietimas sukurtas.</p>
+  </section>
+
+  <section th:if="${admin}">
+    <h2>Grupės nustatymai</h2>
+    <p th:text="${'Grupės ID: ' + group.id}"></p>
+    <form class="aligned-form" th:action="@{/groups/{g}/settings/heavy-work-threshold(g=${group.id})}" method="post">
+      <label>Sunkaus darbo riba (taškai)<input name="threshold" type="number" min="1" max="10000" th:value="${heavyWorkThreshold}" required></label>
+      <button>Išsaugoti ribą</button>
+    </form>
+    <form class="aligned-form" th:action="@{/groups/{g}/rename(g=${group.id})}" method="post">
+      <label>Pavadinimas<input name="name" th:value="${group.name}" maxlength="200" required></label>
+      <button>Išsaugoti</button>
+    </form>
+    <form class="aligned-form" th:action="@{/groups/{g}/delete(g=${group.id})}" method="post"
+          onsubmit="return confirm('Ištrinti grupę ir visus jos narius, darbus bei finansinę istoriją?')">
+      <button>Ištrinti grupę su visais duomenimis</button>
+    </form>
+  </section>
+  <p th:unless="${admin}" class="form-help"
+     th:text="${'Sunkaus darbo riba šiame namų ūkyje: daugiau nei ' + heavyWorkThreshold + ' taškų.'}"></p>
+</main>
+<script src="/js/forms.js" defer></script>
+</body>
+</html>

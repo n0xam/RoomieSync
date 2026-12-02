@@ -27,6 +27,8 @@ public class ChoreController {
   String list(@PathVariable long g, Model m) {
     m.addAttribute("group", households.lockGroup(g));
     m.addAttribute("members", households.members(g));
+    m.addAttribute("nicknames", households.nicknames(g));
+    m.addAttribute("heavyWorkThreshold", households.heavyWorkThreshold(g));
     m.addAttribute("chores", service.chores(g));
     m.addAttribute("tasks", service.tasks(g));
     m.addAttribute("plans", service.plans(g));
@@ -67,6 +69,7 @@ public class ChoreController {
     var choices = selected(selected, form);
     model.addAttribute("group", households.lockGroup(g));
     model.addAttribute("members", households.members(g));
+    model.addAttribute("nicknames", households.nicknames(g));
     var draft = service.preview(g, start, end, service.expand(start, end, choices));
     model.addAttribute("draft", draft);
     Map<Long, Long> plannedPoints = new LinkedHashMap<>();

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="lt" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head}"><title>Prisijungti · RoomieSync</title></head>
+<body>
+<nav th:replace="~{fragments/layout :: siteHeader}"></nav>
+<main class="container py-4">
+  <h1>Prisijungti</h1>
+  <p th:if="${param.registered}">Paskyra sukurta. Dabar galite prisijungti.</p>
+  <p th:if="${param.logout}">Atsijungėte.</p>
+  <p th:if="${loginError}" role="alert">Neteisingas el. paštas arba slaptažodis.</p>
+  <form class="aligned-form" th:action="@{/login}" method="post">
+    <label>El. paštas<input type="email" name="username" autocomplete="email" required></label>
+    <label>Slaptažodis<input type="password" name="password" autocomplete="current-password" required></label>
+    <button>Prisijungti</button>
+  </form>
+  <p><a href="/register">Sukurti paskyrą</a></p>
+</main>
+</body>
+</html>

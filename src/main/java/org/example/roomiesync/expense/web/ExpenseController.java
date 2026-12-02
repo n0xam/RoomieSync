@@ -27,6 +27,7 @@ public class ExpenseController {
   String list(@PathVariable long g, Model m) {
     m.addAttribute("group", households.lockGroup(g));
     m.addAttribute("members", households.members(g));
+    m.addAttribute("nicknames", households.nicknames(g));
     m.addAttribute("expenses", service.expenses(g));
     m.addAttribute("transfers", service.transfers(g));
     m.addAttribute("balances", service.balances(g));

@@ -1,6 +1,34 @@
 # RoomieSync – Kambariokų buities darbų ir bendrų išlaidų valdymo sistema
 
+## Paleidimas ir testai
+
+Galimos Docker, IDE, telefono, API ir testavimo komandos aprašytos
+[KOMANDOS.md](KOMANDOS.md). Demonstracinis scenarijus ir funkcijų aprašas:
+[DEMO.md](DEMO.md). Architektūra: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+### Greitas paleidimas konteineriuose
+
+Po Docker Desktop ir Docker Compose paruošimo projekto kataloge paleiskite:
+
+```powershell
+docker compose up --build -d
+```
+
+Atidarykite <http://localhost:8080>. Compose nustatymai, pvz. `DB_PASSWORD`,
+`SPRING_PROFILES_ACTIVE`, `APP_PORT` ir `HOST_BIND_ADDRESS`, perduodami per
+aplinkos kintamuosius arba `.env` failą. Numatyta paleisti be demo duomenų ir
+pasiekti aplikaciją tik lokaliai; demonstravimo, API ir sustabdymo komandos –
+[KOMANDOS.md](KOMANDOS.md) ir [DEMO.md](DEMO.md).
+
 Kursinio darbo I dalis: projektavimo dokumentas
+
+## Galutinė versija
+
+RoomieSync palaiko registraciją, prisijungimą, atskirus namų ūkius, jų
+administratoriaus ir nario roles bei vienkartinius kvietimus. Paleidimo,
+demonstracinės paskyros ir esamų duomenų priskyrimo instrukcijos pateiktos
+[DEMO.md](DEMO.md); galutinės architektūros aprašas –
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## 1. Problema ir idėja
 
@@ -75,9 +103,32 @@ Kursinio darbo I dalis: projektavimo dokumentas
 
 **Sėkmės kriterijus:** 100% automatizuotų testų praėjimas (*pass rate*), o kodo padengimas testais (*code coverage*) pagrindiniame modulyje siekia ne mažiau kaip 85%.
 
-**Numatytas projektavimo sprendimas:** Skolų optimizavimo ir darbų rotacijos algoritmai bus realizuoti atskirose Java klasėse, nepriklausomose nuo duomenų bazės ir naudotojo sąsajos. Spring Boot servisai bus atsakingi už duomenų paruošimą ir algoritmų iškvietimą. Tai leis pagrindinę verslo logiką testuoti atskirai, naudojant JUnit 5, o prireikus imituoti priklausomybes su Mockito.
+**III etapo faktinis rezultatas:** `.\mvnw.cmd clean verify` įvykdė 42 testus,
+visi 42 praėjo. JaCoCo eilutėmis padengė darbų paskirstymo politikų paketą
+130/130 (100%) ir išlaidų bei skolų politikų paketą 53/53 (100%). `verify`
+automatiškai tikrina `pom.xml` nustatytą bent 85% ribą. Ataskaita:
+`target/site/jacoco/index.html`; išsamus pakartojimo aprašas –
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Kaip patikrinsiu vėlesniame etape:** Naudojant Maven bus paleidžiami JUnit 5 vieneto testai (pvz., `mvn test`). Kodo padengimui matuoti planuojama naudoti JaCoCo. Bus tikrinama, ar visi testai sėkmingai įvykdomi ir ar pagrindinių algoritmų kodo padengimas siekia ne mažiau kaip 85 %.
+**I etapo numatytas projektavimo sprendimas:** Skolų optimizavimo ir darbų rotacijos algoritmai bus realizuoti atskirose Java klasėse, nepriklausomose nuo duomenų bazės ir naudotojo sąsajos. Spring Boot servisai bus atsakingi už duomenų paruošimą ir algoritmų iškvietimą. Tai leis pagrindinę verslo logiką testuoti atskirai, naudojant JUnit 5, o prireikus imituoti priklausomybes su Mockito.
+
+**I etapo planuotas patikrinimas:** Naudojant Maven bus paleidžiami JUnit 5 vieneto testai (pvz., `mvn test`). Kodo padengimui matuoti planuojama naudoti JaCoCo. Bus tikrinama, ar visi testai sėkmingai įvykdomi ir ar pagrindinių algoritmų kodo padengimas siekia ne mažiau kaip 85%. Faktinis III etapo rezultatas pateiktas aukščiau ir [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## III etapo papildomas kokybės atributas – plečiamumas
+
+Darbų grafas gauna `EligibilityRule` sąrašą, todėl naują kandidatų tinkamumo
+taisyklę galima pridėti nekeičiant `WorkAssignmentGraph` kūrimo ar
+`BalancedGraphRotation` paskirstymo strategijos. Pakartojamas bandymas:
+
+```powershell
+.\mvnw.cmd "-Dtest=BalancedGraphRotationTest#additionalEligibilityRuleComposesWithExistingRules" test
+```
+
+Bandymas prideda taisyklę, leidžiančią tik narį ID 3: be jos parenkamas ID 1,
+su ja – ID 3; kai ID 3 išvykęs, darbas nepriskiriamas. Testas praėjo. Tai
+patvirtina taisyklių išplėtimo tašką; konkreti nauja taisyklė yra testavimo
+scenarijus, ne įjungtas naudotojo funkcionalumas. Sėkmės kriterijus, kodas ir
+rezultatas aprašyti [ARCHITECTURE.md](ARCHITECTURE.md).
 
 **Sprendimo kaina arba ribojimas:** Reikės papildomo laiko paruošti duomenų perdavimo objektus (DTO) ir struktūriškai atskirti verslo logiką nuo karkaso (framework) valdiklių bei duomenų bazės modelių.
 

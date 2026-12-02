@@ -14,5 +14,22 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  app:
+    build: .
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/roomiesync
+      SPRING_DATASOURCE_USERNAME: roomiesync
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-roomiesync}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      DEMO_EMAIL: ${DEMO_EMAIL:-demo@roomiesync.local}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-roomiesync-demo-password}
+    ports:
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
 volumes:
   roomiesync_data:

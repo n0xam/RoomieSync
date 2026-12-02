@@ -25,6 +25,7 @@ public class ExpenseEditor {
   private void model(long g, Model m) {
     m.addAttribute("group", households.lockGroup(g));
     m.addAttribute("members", households.members(g));
+    m.addAttribute("nicknames", households.nicknames(g));
     m.addAttribute("today", LocalDate.now(clock));
   }
 

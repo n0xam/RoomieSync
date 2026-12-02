@@ -1,33 +1,50 @@
 # RoomieSync – demo instrukcijos
 
-## Pradinės versijos paleidimas
+## Paleidimas Docker konteineriuose
 
-Reikia **Java 21** ir **Docker Compose** (arba jau veikiančios PostgreSQL).
-Maven diegti atskirai nereikia – naudojamas projekto wrapper.
-
-```powershell
-docker compose up -d
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=demo"
-```
-
-Naršyklėje atidarykite **http://localhost:8080**. Demo profilis pirmą kartą
-sukuria grupę „Demo · Saulėtekio butas“, tris narius, darbų aprašus, ankstesnį
-atlikimą, išvykimą ir README išlaidų pavyzdį. Pakartotinis paleidimas tos grupės
-nedubliuoja. Norint pradėti nuo savo grupių, paleisti be demo profilio:
+Reikia **Docker Compose**. Komanda sukuria aplikacijos vaizdą ir paleidžia
+RoomieSync kartu su PostgreSQL:
 
 ```powershell
-.\mvnw.cmd spring-boot:run
+docker compose up --build -d
 ```
+
+Naršyklėje atidarykite **http://localhost:8080**. Pagal nutylėjimą aplikacija
+paleidžiama be demo paskyros ir duomenų; užsiregistruokite per `/register`.
+Demo režimą vietiniam demonstravimui galima įjungti aplinkos kintamaisiais:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = "demo"
+$env:DEMO_EMAIL = "demo@roomiesync.local"
+$env:DEMO_PASSWORD = "roomiesync-demo-password"
+docker compose up --build -d
+```
+
+Demo profilis sukuria grupę „Demo · Saulėtekio butas“, narius, darbų aprašus,
+ankstesnį atlikimą, išvykimą ir README išlaidų pavyzdį. Pakartotinis paleidimas
+tos grupės nedubliuoja. Demo profilis skirtas tik vietiniam demonstravimui;
+nenaudokite viešame diegime. Pakeitę aplinkos kintamuosius perkurkite
+konteinerį su `docker compose up --build -d`.
 
 Pagal nutylėjimą naudojama vietinė DB `roomiesync`, naudotojas ir slaptažodis
 `roomiesync`. Esamai PostgreSQL nustatykite `DB_URL`, `DB_USER`, `DB_PASSWORD`.
 Compose slaptažodžiui taip pat naudoja `DB_PASSWORD`. Schema kuriama Flyway,
 Hibernate tikrina jos atitiktį. Compose duomenys išlieka vardiniame tome.
-Programa klausosi tik `127.0.0.1`: tai vietinis demo be autentifikavimo.
+Prisijungimai saugomi PostgreSQL sesijose,
+o slaptažodžiai – BCrypt maišomis. Be demo profilio pirmiausia užsiregistruokite
+per `/register`, prisijunkite ir sukurkite namų ūkį. Jo kūrėjas tampa
+administratoriumi, o paskyra susiejama su pirmuoju nariu.
+Diegiant už HTTPS nustatykite `SESSION_COOKIE_SECURE=true`; vietiniam HTTP demo
+palikite numatytą `false`.
+
+Compose aplikacija pagal nutylėjimą pasiekiama tik kompiuteryje per localhost;
+telefono prieigai ir IDE paleidimo variantui žr. [KOMANDOS.md](KOMANDOS.md).
 
 ### Demonstravimas
 
-1. Atidarykite demo grupę arba sukurkite savo grupę ir tris narius.
+1. Prisijunkite demo paskyra arba susikurkite paskyrą. Apsilankykite grupėje
+   „Demo · Saulėtekio butas“ arba sukurkite namų ūkį; kūrėjas automatiškai tampa
+   jo administratoriumi ir pirmuoju nariu.
 2. Peržiūrėkite išvykimus; demo narys C išvykęs kitą savaitę.
 3. Skiltyje „Darbai“ pasirinkite laikotarpio pirmą ir paskutinę dieną,
    pažymėkite darbus ir kiek kartų kiekvieną reikia atlikti. Peržiūrėkite
@@ -37,6 +54,14 @@ Programa klausosi tik `127.0.0.1`: tai vietinis demo be autentifikavimo.
 5. „Išlaidos ir skolos“ demo duomenims rodo C → A 10 €. Pažymėjus pervedimą,
    visų narių balansai tampa nuliniai. Grįžus į puslapį pervedimas lieka istorijoje.
 6. Perkraukite programą – grupės, tvarkaraščiai ir finansiniai įrašai išlieka.
+7. Administratoriaus teisėmis grupės puslapyje sukurkite kvietimą nurodytu el.
+   paštu. Gavėjas užsiregistruoja tuo adresu ir prisijungia; jo pagrindiniame
+   puslapyje, po grupių sąrašu, rodomi kvietėjo vardas ir grupės pavadinimas.
+   Gavėjas gali priimti kvietimą arba jį atšaukti. Abiem atvejais kvietimas
+   pašalinamas; kvietimų istorija nesaugoma.
+8. Narys gali dirbti su savo namų ūkio kasdieniais duomenimis, bet negali keisti
+   grupės, narių ar rolių nustatymų. Administratorius valdo narius, kvietimus,
+   roles ir visus grupės nustatymus.
 
 ### Testai
 
@@ -51,9 +76,41 @@ Docker testams nereikia. Pirmam paleidimui reikia interneto priklausomybėms.
 JaCoCo ataskaita: `target/site/jacoco/index.html`. `verify` reikalauja bent
 85 % pagrindinių algoritmų eilučių padengimo.
 
-### Pradinės versijos ribos ir patikslinimai
+### SaaS izoliacija ir esamų duomenų perkėlimas
 
-- Narius prideda vietinis naudotojas; prisijungimas ir kvietimai neįgyvendinti.
+- Kiekviena užklausa į grupės duomenis tikrina prisijungusios paskyros narystę;
+  nežinomos ir svetimos grupės abiem atvejais atmetamos. Grupės duomenų
+  valdikliai ir taikymo servisai tikrina prieigą, o riboti pakeitimai tikrina
+  `ADMIN` rolę. Slaptažodžių formos saugomos nuo CSRF, o sesijų būsena yra DB,
+  ne konkretaus programos proceso atmintyje.
+- Flyway migracija išsaugojo ankstesnes grupes, tačiau sąmoningai nepriskiria jų
+  naujoms paskyroms: automatinis priskyrimas galėtų atskleisti kliento duomenis.
+  Esamoje DB po migracijos administratorius turi aiškiai susieti patikimą paskyrą
+  su atitinkamu namų ūkiu ir vienu jo nariu, pvz.:
+
+  ```sql
+  INSERT INTO memberships(household_id, account_id, member_id, role)
+  SELECT h.id, a.id, m.id, 'ADMIN'
+  FROM households h
+  JOIN accounts a ON a.email = lower('savininkas@example.com')
+  JOIN members m ON m.household_id = h.id
+  WHERE h.id = 42 AND m.id = 105;
+  ```
+
+  Pakeiskite el. paštą, `h.id` ir `m.id` patikrintomis reikšmėmis. Viena paskyra
+  gali turėti narystes keliuose namų ūkiuose, o nario ID turi priklausyti tai
+  pačiai grupei.
+- `ADMIN` gali valdyti narius, grupę, kvietimus ir roles; `MEMBER` gali naudoti
+  kasdienes darbų, išvykimų ir finansų funkcijas, bet ne administravimo veiksmus.
+  Administratorius gali atšaukti nario paskyros prieigą; narys archyvuojamas,
+  jo istorija išlieka, o namų ūkis turi išlaikyti bent vieną administratorių.
+- Kvietimai galioja 7 dienas ir susiejami su konkrečiu el. paštu, namų ūkiu,
+  kvietėju bei vienu nariu. Priėmus kvietimą sukuriama narystė, o pats kvietimo
+  įrašas ištrinamas; atšaukus jis taip pat ištrinamas. El. pašto siuntimo
+  integracija kol kas nėra įgyvendinta.
+
+### Likusios funkcionalumo ribos
+
 - Išlaidos EUR dalijamos lygiomis dalimis pasirinktiems dalyviams; centų likutis
   paskirstomas pagal didėjantį nario ID. Prie kiekvienos išlaidos ir atlikto
   pervedimo istorijoje pateikiami „Redaguoti“ ir „Ištrinti“ veiksmai.

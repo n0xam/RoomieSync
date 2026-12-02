@@ -64,7 +64,7 @@ label.repeat-count {margin:0; font-size:.9rem;}
 .aligned-form input:not([type=hidden]),.aligned-form select,.aligned-form button {min-height:46px;box-sizing:border-box;}
 .aligned-form button {margin:0;flex-shrink:0;}
 .member-edit-row {padding:20px 0;border-bottom:1px solid #e0e8e2;}
-.member-archive-row {display:flex;align-items:center;justify-content:space-between;gap:24px;padding:22px;margin:18px 0;border:1px solid #dce5df;border-radius:10px;background:#f7faf8;}
+.member-archive-row {display:flex;align-items:stretch;flex-direction:column;gap:24px;padding:22px;margin:18px 0;border:1px solid #dce5df;border-radius:10px;background:#f7faf8;}
 .member-archive-row > span {font-weight:600;overflow-wrap:anywhere;}
 .member-archive-row .aligned-form {margin:0;flex:none;}
 .absence-entry {padding:24px 0;}

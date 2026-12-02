@@ -9,12 +9,14 @@ import java.time.*;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import org.example.roomiesync.absence.application.service.AbsenceService;
+import org.example.roomiesync.account.application.service.AccountService;
 import org.example.roomiesync.chore.application.dto.RepeatedWork;
 import org.example.roomiesync.chore.application.dto.RequestedWork;
 import org.example.roomiesync.chore.application.service.ChoreService;
 import org.example.roomiesync.config.DemoData;
 import org.example.roomiesync.expense.application.service.ExpenseService;
 import org.example.roomiesync.household.application.port.HouseholdStore;
+import org.example.roomiesync.household.application.port.HouseholdAccessStore;
 import org.example.roomiesync.household.application.service.HouseholdService;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,12 +29,24 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.example.roomiesync.household.domain.model.HouseholdRole;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("demo")
 class RoomieSyncApplicationTests {
   @Autowired HouseholdStore householdStore;
+  @Autowired HouseholdAccessStore householdAccessStore;
   @Autowired PlatformTransactionManager transactions;
+  @Autowired JdbcTemplate jdbc;
 
   @Test
   void householdLookupAndExplicitLockHaveDifferentContracts() {
@@ -77,8 +91,8 @@ class RoomieSyncApplicationTests {
 
   @Test
   void financialHistoryActionsRecalculateBalances() throws Exception {
-    long g = households.create("Istorijos veiksmai").id(),
-        other = households.create("Kita istorijos grupė").id();
+    long g = createHousehold("Istorijos veiksmai"),
+        other = createHousehold("Kita istorijos grupė");
     long a = households.add(g, "A").id(),
         b = households.add(g, "B").id(),
         outsider = households.add(other, "Kitas").id();
@@ -155,7 +169,7 @@ class RoomieSyncApplicationTests {
 
   @Test
   void balancesEntirePeriodAndPersistsEachAssignment() throws Exception {
-    long g = households.create("Grafų paskirstymo testas").id();
+    long g = createHousehold("Grafų paskirstymo testas");
     households.add(g, "A");
     households.add(g, "B");
     households.add(g, "C");
@@ -235,7 +249,7 @@ class RoomieSyncApplicationTests {
 
   @Test
   void customPeriodWithRepeatedChores() throws Exception {
-    long g = households.create("Laikotarpio planavimo testas").id();
+    long g = createHousehold("Laikotarpio planavimo testas");
     households.add(g, "Narys");
     chores.add(g, "Plauti grindis", 15);
     long chore = chores.chores(g).getFirst().id();
@@ -274,7 +288,7 @@ class RoomieSyncApplicationTests {
 
   @Test
   void submitRenderedPaymentForms() throws Exception {
-    long g = households.create("Mokėjimo formų testas").id();
+    long g = createHousehold("Mokėjimo formų testas");
     long a = households.add(g, "A").id(),
         b = households.add(g, "B").id(),
         c = households.add(g, "C").id();
@@ -316,7 +330,7 @@ class RoomieSyncApplicationTests {
 
   @Test
   void crudAndArchive() throws Exception {
-    long g = households.create("CRUD butas").id();
+    long g = createHousehold("CRUD butas");
     assertThrows(IllegalArgumentException.class, () -> households.create("  crud BUTAS "));
     households.renameGroup(g, "Pervadintas CRUD");
     long a = households.add(g, "Pirmas").id(), b = households.add(g, "Antras").id();
@@ -352,7 +366,7 @@ class RoomieSyncApplicationTests {
       var response = get(path);
       assertEquals(200, response.statusCode(), response.body());
     }
-    long other = households.create("CRUD kita grupė").id();
+    long other = createHousehold("CRUD kita grupė");
 
     assertThrows(IllegalArgumentException.class, () -> chores.deleteTask(other, task.id()));
     assertEquals(200, get("/groups/" + g + "/expenses/" + expense + "/edit").statusCode());
@@ -367,8 +381,10 @@ class RoomieSyncApplicationTests {
     assertFalse(households.member(g, a).archived());
     expenses.add(g, a, "Trinamas", today, 100, List.of(b), UUID.randomUUID().toString());
     households.deleteGroup(g);
-    assertThrows(IllegalArgumentException.class, () -> households.group(g));
-    households.create("Pervadintas CRUD");
+    assertThrows(
+        org.springframework.security.access.AccessDeniedException.class,
+        () -> households.group(g));
+    createHousehold("Pervadintas CRUD");
   }
 
   static final EmbeddedPostgres postgres = start();
@@ -386,6 +402,8 @@ class RoomieSyncApplicationTests {
     registry.add("spring.datasource.url", () -> postgres.getJdbcUrl("postgres", "postgres"));
     registry.add("spring.datasource.username", () -> "postgres");
     registry.add("spring.datasource.password", () -> "");
+    registry.add("roomiesync.demo.email", () -> "demo@roomiesync.local");
+    registry.add("roomiesync.demo.password", () -> "roomiesync-demo-password");
   }
 
   @LocalServerPort int port;
@@ -394,26 +412,416 @@ class RoomieSyncApplicationTests {
   @Autowired ChoreService chores;
   @Autowired ExpenseService expenses;
   @Autowired DemoData demoData;
-  final HttpClient http = HttpClient.newHttpClient();
+  @Autowired AccountService accountService;
+  HttpClient http;
+
+  @BeforeEach
+  void authenticateDemoAccount() throws Exception {
+    setPrincipal("demo@roomiesync.local");
+    http = authenticatedClient("demo@roomiesync.local", "roomiesync-demo-password");
+  }
+
+  @AfterEach
+  void clearSecurityContext() {
+    SecurityContextHolder.clearContext();
+  }
+
+  private void setPrincipal(String email) {
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(
+                email, "test", List.of(new SimpleGrantedAuthority("USER"))));
+  }
+
+  private HttpClient authenticatedClient(String email, String password) throws Exception {
+    var client = newClient();
+    var loginPage =
+        client.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/login")).GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+    String csrf = csrf(loginPage.body());
+    String form =
+        "_csrf="
+            + encode(csrf)
+            + "&username="
+            + encode(email)
+            + "&password="
+            + encode(password);
+    var response =
+        client.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/login"))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertEquals(302, response.statusCode(), response.body());
+    return client;
+  }
+
+  private HttpClient newClient() {
+    return HttpClient.newBuilder()
+        .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
+        .followRedirects(HttpClient.Redirect.NEVER)
+        .build();
+  }
+
+  private String csrf(String html) {
+    Matcher matcher =
+        Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"").matcher(html);
+    assertTrue(matcher.find(), "CSRF token not found");
+    return matcher.group(1);
+  }
+
+  private String encode(String value) {
+    return java.net.URLEncoder.encode(value, StandardCharsets.UTF_8);
+  }
+
+  private long createHousehold(String name) {
+    var group = households.create(name);
+    var owner = households.members(group.id()).getFirst();
+    households.archive(group.id(), owner.id(), true);
+    return group.id();
+  }
 
   HttpResponse<String> get(String path) throws Exception {
-    return http.send(
+    return get(http, path);
+  }
+
+  private HttpResponse<String> get(HttpClient client, String path) throws Exception {
+    return client.send(
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).GET().build(),
         HttpResponse.BodyHandlers.ofString());
   }
 
-  HttpResponse<String> post(String path, String body) throws Exception {
-    return http.send(
+  private HttpResponse<String> postJson(HttpClient client, String path, String body)
+      throws Exception {
+    String token = csrf(get(client, "/login").body());
+    return client.send(
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-            .header("Content-Type", "application/x-www-form-urlencoded")
+            .header("Content-Type", "application/json")
+            .header("X-CSRF-TOKEN", token)
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build(),
         HttpResponse.BodyHandlers.ofString());
   }
 
   @Test
+  void chorePreviewApiUsesDatabaseSessionAndTenantAuthorization() throws Exception {
+    long group = households.create("API planavimo grupė").id();
+    chores.add(group, "API valymas", 8);
+    long choreId = chores.chores(group).getFirst().id();
+    var date = LocalDate.now().plusDays(14);
+    String payload =
+        "{\"start\":\""
+            + date
+            + "\",\"end\":\""
+            + date
+            + "\",\"works\":[{\"choreId\":"
+            + choreId
+            + ",\"count\":1}]}";
+
+    var preview =
+        postJson(
+            http,
+            "/api/groups/" + group + "/chores/preview",
+            payload);
+    assertEquals(200, preview.statusCode(), preview.body());
+    assertTrue(preview.body().contains("\"heavyWorkThreshold\":15"), preview.body());
+    assertTrue(preview.body().contains("\"memberId\":"), preview.body());
+    assertEquals(
+        200,
+        postJson(http, "/api/groups/" + group + "/chores/preview", payload).statusCode());
+    assertEquals(
+        400,
+        postJson(
+                http,
+                "/api/groups/" + group + "/chores/preview",
+                payload.replace("\"count\":1", "\"count\":0"))
+            .statusCode());
+    assertTrue(
+        jdbc.queryForObject(
+                "select count(*) from SPRING_SESSION where PRINCIPAL_NAME = ?",
+                Integer.class,
+                "demo@roomiesync.local")
+            > 0);
+
+    String email = "api-foreign-" + UUID.randomUUID() + "@example.test";
+    accountService.register(email, "Kitas naudotojas", "api-foreign-secure-password");
+    var foreignClient = authenticatedClient(email, "api-foreign-secure-password");
+    var forbidden =
+        postJson(foreignClient, "/api/groups/" + group + "/chores/preview", payload);
+    assertEquals(403, forbidden.statusCode(), forbidden.body());
+    assertTrue(forbidden.body().contains("\"message\""), forbidden.body());
+  }
+
+  @Test
+  void householdSettingsAndNicknamesAreScopedToHouseholdAndAccount() throws Exception {
+    long group = households.create("Privatūs nustatymai").id();
+    var owner = households.members(group).getFirst();
+    var invitedMember = households.add(group, "Kitas narys");
+    long otherGroup = households.create("Kito kliento nustatymai").id();
+    var otherOwner = households.members(otherGroup).getFirst();
+    long otherMember = households.add(otherGroup, "Kitas klientas").id();
+    var memberAccount =
+        accountService.register(
+            "nickname-" + UUID.randomUUID() + "@example.test",
+            "Nario paskyra",
+            "nickname-secure-password");
+    householdAccessStore.addMembership(
+        group, memberAccount.id(), invitedMember.id(), HouseholdRole.MEMBER);
+
+    assertEquals(15, households.heavyWorkThreshold(group));
+    assertEquals(15, households.heavyWorkThreshold(otherGroup));
+    var start =
+        LocalDate.now().with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
+    var previousWeek = start.minusWeeks(1);
+    chores.add(group, "Praeitos savaitės sunkus darbas", 18);
+    var historyChore =
+        chores.chores(group).stream()
+            .filter(chore -> chore.title().equals("Praeitos savaitės sunkus darbas"))
+            .findFirst()
+            .orElseThrow();
+    chores.generate(
+        group,
+        previousWeek,
+        previousWeek.plusDays(6),
+        List.of(new RequestedWork(historyChore.id(), previousWeek.plusDays(1))));
+    var historicalTask =
+        chores.tasks(group).stream()
+            .filter(task -> task.choreId() == historyChore.id())
+            .findFirst()
+            .orElseThrow();
+    assertEquals(owner.id(), historicalTask.memberId());
+    chores.complete(group, historicalTask.id(), previousWeek.plusDays(1));
+    absences.add(group, owner.id(), start.minusDays(3), start.minusDays(1));
+    chores.add(otherGroup, "Kito kliento praeitos savaitės sunkus darbas", 18);
+    var otherHistoryChore = chores.chores(otherGroup).getFirst();
+    chores.generate(
+        otherGroup,
+        previousWeek,
+        previousWeek.plusDays(6),
+        List.of(new RequestedWork(otherHistoryChore.id(), previousWeek.plusDays(1))));
+    var otherHistoricalTask =
+        chores.tasks(otherGroup).stream()
+            .filter(task -> task.choreId() == otherHistoryChore.id())
+            .findFirst()
+            .orElseThrow();
+    assertEquals(otherOwner.id(), otherHistoricalTask.memberId());
+    chores.complete(otherGroup, otherHistoricalTask.id(), previousWeek.plusDays(1));
+    absences.add(otherGroup, otherOwner.id(), start.minusDays(3), start.minusDays(1));
+    chores.add(group, "Bandomasis sunkus darbas", 16);
+    chores.add(otherGroup, "Kito kliento bandomasis sunkus darbas", 16);
+    var testChore =
+        chores.chores(group).stream()
+            .filter(chore -> chore.title().equals("Bandomasis sunkus darbas"))
+            .findFirst()
+            .orElseThrow();
+    var requested = List.of(new RequestedWork(testChore.id(), start));
+    assertEquals(
+        invitedMember.id(),
+        chores.preview(group, start, start, requested).getFirst().memberId());
+    households.setHeavyWorkThreshold(group, 20);
+    assertEquals(owner.id(), chores.preview(group, start, start, requested).getFirst().memberId());
+    assertEquals(15, households.heavyWorkThreshold(otherGroup));
+    var otherWork = chores.chores(otherGroup).getLast();
+    assertEquals(
+        otherMember,
+        chores
+            .preview(
+                otherGroup,
+                start,
+                start,
+                List.of(new RequestedWork(otherWork.id(), start)))
+            .getFirst()
+            .memberId());
+    households.setNickname(group, owner.id(), "Tik administratoriui");
+    assertEquals(Map.of(owner.id(), "Tik administratoriui"), households.nicknames(group));
+
+    setPrincipal(memberAccount.email());
+    assertEquals(20, households.heavyWorkThreshold(group));
+    assertThrows(
+        org.springframework.security.access.AccessDeniedException.class,
+        () -> households.setHeavyWorkThreshold(group, 25));
+    households.setNickname(group, owner.id(), "Tik nariui");
+    assertEquals(Map.of(owner.id(), "Tik nariui"), households.nicknames(group));
+    var memberClient = authenticatedClient(memberAccount.email(), "nickname-secure-password");
+    String memberPage = get(memberClient, "/groups/" + group).body();
+    assertTrue(memberPage.contains("Tik nariui"), memberPage);
+    assertFalse(memberPage.contains("Tik administratoriui"), memberPage);
+
+    setPrincipal("demo@roomiesync.local");
+    assertEquals(Map.of(owner.id(), "Tik administratoriui"), households.nicknames(group));
+    String adminPage = get("/groups/" + group).body();
+    assertTrue(adminPage.contains("Tik administratoriui"), adminPage);
+    assertFalse(adminPage.contains("Tik nariui"), adminPage);
+    assertTrue(adminPage.contains("Pakeisti vardą (matoma tik jums)"), adminPage);
+  }
+
+  HttpResponse<String> post(String path, String body) throws Exception {
+    return post(http, path, body);
+  }
+
+  private HttpResponse<String> post(HttpClient client, String path, String body) throws Exception {
+    String token = csrf(get(client, "/login").body());
+    String securedBody = body.isBlank() ? "_csrf=" + encode(token) : body + "&_csrf=" + encode(token);
+    return client.send(
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .POST(HttpRequest.BodyPublishers.ofString(securedBody))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void householdMembershipsIsolateDataAndRoles() throws Exception {
+    long householdA = createHousehold("A namų ūkis");
+    long invitedMember = households.add(householdA, "Pakviestas narys").id();
+    long rejectedMember = households.add(householdA, "Atmestas narys").id();
+    assertEquals(200, get("/groups/" + householdA).statusCode());
+    assertEquals(
+        302,
+        post(
+                "/groups/" + householdA + "/invitations",
+                "member=" + invitedMember + "&email=member%40example.test")
+            .statusCode());
+    assertEquals(
+        302,
+        post(
+                "/groups/" + householdA + "/invitations",
+                "member=" + rejectedMember + "&email=member%40example.test")
+            .statusCode());
+    accountService.register("member@example.test", "Narys", "member-secure-password");
+    accountService.register("wrong@example.test", "Kitas", "wrong-secure-password");
+
+    var memberClient = authenticatedClient("member@example.test", "member-secure-password");
+    String inbox = get(memberClient, "/").body();
+    assertTrue(inbox.contains("A namų ūkis"), inbox);
+    assertTrue(inbox.contains("RoomieSync demo pakvietė"), inbox);
+    Matcher invitationIds =
+        Pattern.compile(
+                "(?s)action=\"/invitations/accept\" method=\"post\">.*?name=\"invitationId\" value=\"(\\d+)\"")
+            .matcher(inbox);
+    assertTrue(invitationIds.find(), inbox);
+    long acceptId = Long.parseLong(invitationIds.group(1));
+    assertTrue(invitationIds.find(), inbox);
+    long rejectId = Long.parseLong(invitationIds.group(1));
+
+    setPrincipal("wrong@example.test");
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> households.acceptInvitation(acceptId));
+    String wrongInbox =
+        get(authenticatedClient("wrong@example.test", "wrong-secure-password"), "/").body();
+    assertEquals(200, get(authenticatedClient("wrong@example.test", "wrong-secure-password"), "/").statusCode());
+    assertFalse(wrongInbox.contains("A namų ūkis"));
+    var accepted =
+        post(memberClient, "/invitations/accept", "invitationId=" + acceptId);
+    assertEquals(
+        302,
+        accepted.statusCode(),
+        accepted.headers().map() + " response=" + accepted.body());
+    var rejected =
+        post(memberClient, "/invitations/reject", "invitationId=" + rejectId);
+    assertEquals(
+        302,
+        rejected.statusCode(),
+        rejected.headers().map() + " response=" + rejected.body());
+    assertTrue(get(memberClient, "/").body().contains("Laukiančių kvietimų nėra"));
+    setPrincipal("member@example.test");
+    assertEquals(List.of(householdA), households.groups().stream().map(g -> g.id()).toList());
+    assertThrows(
+        org.springframework.security.access.AccessDeniedException.class,
+        () -> households.renameGroup(householdA, "Pakeisti negalima"));
+
+    setPrincipal("demo@roomiesync.local");
+    long householdB = createHousehold("B namų ūkis");
+    long lastAdminMember = households.memberships(householdB).getFirst().memberId();
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> households.changeRole(householdB, lastAdminMember, HouseholdRole.MEMBER));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> households.removeAccess(householdB, lastAdminMember));
+    assertEquals(200, get(memberClient, "/groups/" + householdA).statusCode());
+    assertEquals(403, get(memberClient, "/groups/" + householdB).statusCode());
+    assertEquals(
+        403,
+        post(
+                memberClient,
+                "/groups/" + householdA + "/rename",
+                "name=" + encode("Neleistinas pakeitimas"))
+            .statusCode());
+    assertEquals("A namų ūkis", households.group(householdA).name());
+
+    accountService.register("outsider@example.test", "Svečias", "outsider-secure-password");
+    var outsiderClient = authenticatedClient("outsider@example.test", "outsider-secure-password");
+    assertEquals(403, get(outsiderClient, "/groups/" + householdA).statusCode());
+    assertEquals(200, get(outsiderClient, "/").statusCode());
+    assertTrue(get(outsiderClient, "/").body().contains("Grupių dar nėra"));
+
+    setPrincipal("outsider@example.test");
+    assertThrows(
+        org.springframework.security.access.AccessDeniedException.class,
+        () -> households.add(householdB, "Neleistinas narys"));
+    setPrincipal("demo@roomiesync.local");
+    households.changeRole(householdA, invitedMember, HouseholdRole.ADMIN);
+    assertEquals(
+        HouseholdRole.ADMIN,
+        households.memberships(householdA).stream()
+            .filter(m -> m.memberId() == invitedMember)
+            .findFirst()
+            .orElseThrow()
+            .role());
+    assertEquals(
+        302,
+        post("/groups/" + householdA + "/rename", "name=" + encode("A pervadintas"))
+            .statusCode());
+    assertEquals("A pervadintas", households.group(householdA).name());
+    assertEquals(
+        302,
+        post(
+                "/groups/" + householdA + "/members/" + invitedMember + "/access",
+                "")
+            .statusCode());
+    assertEquals(403, get(memberClient, "/groups/" + householdA).statusCode());
+    setPrincipal("member@example.test");
+    assertTrue(households.groups().isEmpty());
+    setPrincipal("demo@roomiesync.local");
+  }
+
+  @Test
+  void registrationLoginAndAnonymousAccessWorkOverHttp() throws Exception {
+    var anonymous = newClient();
+    assertEquals(302, get(anonymous, "/").statusCode());
+
+    var page = get(anonymous, "/register");
+    assertEquals(200, page.statusCode());
+    String form =
+        "_csrf="
+            + encode(csrf(page.body()))
+            + "&displayName="
+            + encode("Naujas naudotojas")
+            + "&email="
+            + encode("new-user@example.test")
+            + "&password="
+            + encode("new-user-secure-password");
+    var registered =
+        anonymous.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/register"))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertEquals(302, registered.statusCode(), registered.body());
+
+    var client = authenticatedClient("new-user@example.test", "new-user-secure-password");
+    assertEquals(200, get(client, "/").statusCode());
+    assertTrue(get(client, "/").body().contains("Grupių dar nėra"));
+  }
+
+  @Test
   void fullDemoAndRenderedPages() throws Exception {
-    long g = households.create("Testų butas").id(),
+    long g = createHousehold("Testų butas"),
         a = households.add(g, "A").id(),
         b = households.add(g, "B").id(),
         c = households.add(g, "C").id();
@@ -489,8 +897,8 @@ class RoomieSyncApplicationTests {
 
   @Test
   void invalidFormsAndCrossGroupReferences() throws Exception {
-    long g = households.create("Vienas").id(),
-        other = households.create("Kitas").id(),
+    long g = createHousehold("Vienas"),
+        other = createHousehold("Kitas"),
         outsider = households.add(other, "Svetimas").id();
     assertThrows(
         IllegalArgumentException.class,
@@ -508,9 +916,9 @@ class RoomieSyncApplicationTests {
                 UUID.randomUUID().toString()));
     assertEquals(400, post("/groups", "name=").statusCode());
     assertEquals(400, post("/groups/" + g + "/chores", "title=Test&points=0").statusCode());
-    assertEquals(400, get("/groups/999999999").statusCode());
+    assertEquals(403, get("/groups/999999999").statusCode());
     assertEquals(302, post("/groups/" + g + "/members", "name=Naujas").statusCode());
-    assertEquals(1, households.members(g).size());
+    assertEquals(2, households.members(g).size());
   }
 
   @Test

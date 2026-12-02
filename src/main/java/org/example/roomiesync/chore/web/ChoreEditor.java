@@ -56,6 +56,7 @@ public class ChoreEditor {
   String task(@PathVariable long g, @PathVariable long id, Model m) {
     m.addAttribute("group", households.lockGroup(g));
     m.addAttribute("members", households.members(g));
+    m.addAttribute("nicknames", households.nicknames(g));
     m.addAttribute(
         "item",
         service.tasks(g).stream()

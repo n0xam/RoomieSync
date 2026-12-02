@@ -16,10 +16,27 @@ public final class RotationData {
 
   public record Assignment(long workId, Long memberId, String reason) {}
 
+  public static final int DEFAULT_HEAVY_WORK_THRESHOLD = 15;
+
   public record Input(
       LocalDate week,
       List<Member> members,
       List<Absence> absences,
       List<Work> works,
-      List<History> history) {}
+      List<History> history,
+      int heavyWorkThreshold) {
+    public Input(
+        LocalDate week,
+        List<Member> members,
+        List<Absence> absences,
+        List<Work> works,
+        List<History> history) {
+      this(week, members, absences, works, history, DEFAULT_HEAVY_WORK_THRESHOLD);
+    }
+
+    public Input {
+      if (heavyWorkThreshold < 1 || heavyWorkThreshold > 10000)
+        throw new IllegalArgumentException("Netinkama sunkaus darbo taškų riba");
+    }
+  }
 }

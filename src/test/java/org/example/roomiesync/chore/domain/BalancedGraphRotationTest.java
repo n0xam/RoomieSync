@@ -14,10 +14,18 @@ class BalancedGraphRotationTest {
   @Test
   void additionalEligibilityRuleComposesWithExistingRules() {
     EligibilityRule onlyThirdMember = (member, work, input) -> member.id() == 3;
+    var work = new Work(1, week, 5);
+    var input = new Input(week, members, List.of(), List.of(work), List.of());
+    var existingRules =
+        new WorkAssignmentGraph(List.of(new AvailabilityRule(), new HeavyWorkImmunityRule()));
+    assertEquals(
+        1L,
+        new BalancedGraphRotation(existingRules).assign(input).getFirst().memberId(),
+        "Existing policy selects the lowest-id member when all candidates are eligible");
+
     var graph =
         new WorkAssignmentGraph(
             List.of(new AvailabilityRule(), new HeavyWorkImmunityRule(), onlyThirdMember));
-    var input = new Input(week, members, List.of(), List.of(new Work(1, week, 5)), List.of());
     assertEquals(3L, new BalancedGraphRotation(graph).assign(input).getFirst().memberId());
     var absent =
         new Input(week, members, List.of(new Absence(3, week, week)), input.works(), List.of());
@@ -179,6 +187,27 @@ class BalancedGraphRotationTest {
     var history = List.of(history(1, 16, 7), history(2, 30, 14), history(3, 40, 14));
     assertEquals(1L, assign(List.of(), history, new Work(1, week, 15)).getFirst().memberId());
     assertEquals(2L, assign(List.of(), history, new Work(1, week, 16)).getFirst().memberId());
+  }
+
+  @Test
+  void householdHeavyWorkThresholdControlsImmunityAndReturnPriority() {
+    var absence = new Absence(1, week.minusDays(3), week.minusDays(1));
+    var previousHeavyWork = new History(1, week.minusDays(7), week.minusDays(7), 18);
+    var work = new Work(1, week, 16);
+    var defaultThreshold =
+        new Input(week, List.of(new Member(1), new Member(2)), List.of(absence), List.of(work),
+            List.of(previousHeavyWork));
+    var customThreshold =
+        new Input(
+            week,
+            List.of(new Member(1), new Member(2)),
+            List.of(absence),
+            List.of(work),
+            List.of(previousHeavyWork),
+            20);
+
+    assertEquals(2L, policy.assign(defaultThreshold).getFirst().memberId());
+    assertEquals(1L, policy.assign(customThreshold).getFirst().memberId());
   }
 
   @Test

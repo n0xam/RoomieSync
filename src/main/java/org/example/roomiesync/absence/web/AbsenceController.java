@@ -23,6 +23,7 @@ public class AbsenceController {
   String list(@PathVariable long g, Model m) {
     m.addAttribute("group", households.lockGroup(g));
     m.addAttribute("members", households.members(g));
+    m.addAttribute("nicknames", households.nicknames(g));
     m.addAttribute("absences", service.list(g));
     return "absence/list";
   }

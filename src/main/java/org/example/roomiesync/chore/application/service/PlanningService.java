@@ -143,7 +143,15 @@ public class PlanningService {
                             t.memberId(), t.dueDate(), t.completedDate(), t.points()))
                 .toList());
     List<Task> result = new ArrayList<>();
-    var assignments = policy.assign(new RotationData.Input(start, members, away, works, history));
+    var assignments =
+        policy.assign(
+            new RotationData.Input(
+                start,
+                members,
+                away,
+                works,
+                history,
+                households.heavyWorkThreshold(g)));
     for (var a : assignments) {
       var c = occurrenceChores.get(a.workId());
       var date = occurrenceDates.get(a.workId());
